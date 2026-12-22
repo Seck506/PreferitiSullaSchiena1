@@ -1,0 +1,31 @@
+name: Compila la mod
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # serve per pubblicare lo zip nella pagina "Releases"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compila
+        shell: pwsh
+        run: ./build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PreferitiSullaSchiena
+          path: package/
+          if-no-files-found: error
+      - name: Pubblica lo zip per Vortex
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" PreferitiSullaSchiena.zip --target "${{ github.sha }}" --title "Preferiti sulla schiena (build ${{ github.run_number }})" --notes "Scarica PreferitiSullaSchiena.zip e trascinalo in Vortex. Versione di prova." --prerelease
+          if ($LASTEXITCODE -ne 0) { exit 1 }
