@@ -26,7 +26,7 @@ struct Config
 	SlotConfig twoHandedB{ true, kChest, { { 0.0f, -9.5f, 2.0f }, 145.0f, false, 1.0f } };
 	SlotConfig bow{ true, kChest, { { 0.0f, -12.0f, -4.0f }, 90.0f, true, 1.0f } };
 	SlotConfig shield{ true, kChest, { { 0.0f, -14.0f, 4.0f }, 0.0f, false, 1.0f } };
-	SlotConfig ammo{ true, kWaist, { { 0.0f, -11.0f, -3.0f }, 270.0f, true, 1.0f }, 9.0f };
+	SlotConfig ammo{ true, kWaist, { { 0.0f, -9.0f, -3.0f }, 270.0f, true, 1.0f }, 2.0f };
 
 	void Load(std::istream& a_in)
 	{

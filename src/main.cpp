@@ -8,6 +8,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,8 @@ namespace
 			for (auto& shown : _shown) {
 				Remove(shown);
 			}
+			SetGameModelsHidden({});
+			_equipped = {};
 			_dirty = true;
 		}
 
@@ -70,6 +73,15 @@ namespace
 				_root = root;
 				_dirty = true;
 			}
+
+			// Arma estratta, rinfoderata o cambiata: aggiorniamo nello stesso frame.
+			const bool active = CanWearGear(a_player);
+			const auto equipped = active ? FindEquipped(a_player) : Equipped{};
+			if (equipped != _equipped) {
+				_equipped = equipped;
+				_dirty = true;
+			}
+			HideGameModels(a_player, active);
 
 			// Al momento dell'evento l'inventario può non essere ancora aggiornato:
 			// ricontrolliamo una seconda volta poco dopo.
@@ -94,8 +106,105 @@ namespace
 		struct Wanted
 		{
 			std::array<RE::TESBoundObject*, kSlotCount> slots{};
-			bool                                        twoHandedOnBack{ false };
+			std::array<bool, kSlotCount>                inHand{};  // il posto è suo, ma ora è in mano
 		};
+
+		// Arma a due mani o arco equipaggiati, e frecce equipaggiate.
+		struct Equipped
+		{
+			RE::TESObjectWEAP* weapon{ nullptr };
+			RE::TESAmmo*       ammo{ nullptr };
+			bool               inHand{ false };
+
+			bool operator==(const Equipped&) const = default;
+		};
+
+		using HiddenModels = std::array<RE::NiPointer<RE::NiAVObject>, 2>;
+
+		// Niente armi addosso a lupi mannari e signori dei vampiri.
+		static bool CanWearGear(RE::PlayerCharacter* a_player)
+		{
+			const auto race = a_player->GetRace();
+			return race && race->HasKeywordString("ActorTypeNPC"sv);
+		}
+
+		// Il modello che il gioco usa per l'oggetto equipaggiato (terza persona).
+		static RE::NiAVObject* GetGameModel(RE::PlayerCharacter* a_player, RE::BIPED_OBJECT a_part)
+		{
+			const auto& biped = a_player->GetBiped(false);
+			return biped ? biped->objects[a_part].partClone.get() : nullptr;
+		}
+
+		static RE::BIPED_OBJECT GetPart(const RE::TESObjectWEAP* a_weapon)
+		{
+			if (a_weapon->IsBow()) {
+				return RE::BIPED_OBJECTS::kBow;
+			}
+			return a_weapon->IsCrossbow() ? RE::BIPED_OBJECTS::kCrossbow : RE::BIPED_OBJECTS::kTwoHandMelee;
+		}
+
+		// Un'arma estratta è attaccata sotto "NPC R Hand [RHnd]" o "NPC L Hand [LHnd]".
+		static bool IsInHand(RE::PlayerCharacter* a_player, const RE::NiAVObject* a_model)
+		{
+			if (!a_model || !a_model->parent) {
+				return a_player->AsActorState()->IsWeaponDrawn();
+			}
+			for (auto it = static_cast<const RE::NiAVObject*>(a_model->parent); it; it = it->parent) {
+				const auto name = it->name.c_str();
+				if (name && std::string_view{ name }.contains(" Hand ["sv)) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		static Equipped FindEquipped(RE::PlayerCharacter* a_player)
+		{
+			Equipped   result;
+			const auto object = a_player->GetEquippedObject(false);
+			const auto weapon = object ? object->As<RE::TESObjectWEAP>() : nullptr;
+			if (weapon && (IsTwoHanded(weapon) || weapon->IsBow() || weapon->IsCrossbow())) {
+				result.weapon = weapon;
+				result.inHand = IsInHand(a_player, GetGameModel(a_player, GetPart(weapon)));
+			}
+			result.ammo = a_player->GetCurrentAmmo();
+			return result;
+		}
+
+		// Finché mostriamo noi l'oggetto, quello che il gioco mette nel fodero va nascosto.
+		void HideGameModels(RE::PlayerCharacter* a_player, bool a_active)
+		{
+			HiddenModels hide;
+			if (a_active) {
+				for (std::size_t i = 0; i < kSlotCount; ++i) {
+					const auto& shown = _shown[i];
+					if (!shown.node || !shown.object) {
+						continue;
+					}
+					if (shown.object == _equipped.weapon && !_equipped.inHand) {
+						hide[0].reset(GetGameModel(a_player, GetPart(_equipped.weapon)));
+					} else if (shown.object == _equipped.ammo) {
+						hide[1].reset(GetGameModel(a_player, RE::BIPED_OBJECTS::kQuiver));
+					}
+				}
+			}
+			SetGameModelsHidden(hide);
+		}
+
+		void SetGameModelsHidden(const HiddenModels& a_hide)
+		{
+			for (const auto& old : _hidden) {
+				if (old && std::ranges::find(a_hide, old) == a_hide.end()) {
+					old->SetAppCulled(false);
+				}
+			}
+			_hidden = a_hide;
+			for (const auto& model : _hidden) {
+				if (model) {
+					model->SetAppCulled(true);
+				}
+			}
+		}
 
 		const SlotConfig& GetConfig(std::size_t a_slot) const
 		{
@@ -183,7 +292,7 @@ namespace
 			return count;
 		}
 
-		static Wanted FindWanted(RE::PlayerCharacter* a_player)
+		static Wanted FindWanted(RE::PlayerCharacter* a_player, const Equipped& a_equipped)
 		{
 			Wanted                           wanted;
 			std::vector<RE::TESBoundObject*> twoHanded;
@@ -223,30 +332,38 @@ namespace
 			sort(shields);
 			sort(ammo);
 
-			const auto equipped = a_player->GetEquippedObject(false);
-			const auto equippedWeapon = equipped ? equipped->As<RE::TESObjectWEAP>() : nullptr;
-			if (equippedWeapon && IsTwoHanded(equippedWeapon)) {
-				wanted.twoHandedOnBack = true;
-				// Lo spadone equipaggiato occupa già la diagonale del gioco:
-				// l'altro usa quella opposta e la X resta.
-				if (!twoHanded.empty()) {
-					wanted.slots[kTwoHandedB] = twoHanded[0];
-				}
-			} else {
-				if (!twoHanded.empty()) {
-					wanted.slots[kTwoHandedA] = twoHanded[0];
-				}
-				if (twoHanded.size() > 1) {
-					wanted.slots[kTwoHandedB] = twoHanded[1];
+			// A due mani: al massimo due posti, e quella equipaggiata c'è sempre. Il posto non
+			// cambia quando la estrai, così l'altra resta ferma.
+			RE::TESBoundObject* const weapon = a_equipped.weapon;
+			const bool                equippedTwoHanded = weapon && IsTwoHanded(a_equipped.weapon);
+			if (equippedTwoHanded) {
+				twoHanded.resize(std::min<std::size_t>(twoHanded.size(), 1));
+				twoHanded.push_back(weapon);
+				sort(twoHanded);
+			}
+			bool found = false;
+			for (std::size_t i = 0; i < std::min<std::size_t>(twoHanded.size(), 2); ++i) {
+				const auto slot = kTwoHandedA + i;
+				wanted.slots[slot] = twoHanded[i];
+				if (equippedTwoHanded && !found && twoHanded[i] == weapon) {
+					found = true;
+					wanted.inHand[slot] = a_equipped.inHand;
 				}
 			}
-			if (!bows.empty()) {
+
+			// Arco: quello equipaggiato e rinfoderato ha la precedenza sui preferiti.
+			if (weapon && !equippedTwoHanded && !a_equipped.inHand) {
+				wanted.slots[kBow] = weapon;
+			} else if (!bows.empty()) {
 				wanted.slots[kBow] = bows[0];
 			}
 			if (!shields.empty()) {
 				wanted.slots[kShield] = shields[0];
 			}
-			if (!ammo.empty()) {
+			// Frecce: quelle equipaggiate sostituiscono le preferite.
+			if (a_equipped.ammo) {
+				wanted.slots[kAmmo] = a_equipped.ammo;
+			} else if (!ammo.empty()) {
 				wanted.slots[kAmmo] = ammo[0];
 			}
 			return wanted;
@@ -255,15 +372,12 @@ namespace
 		void Refresh(RE::PlayerCharacter* a_player, RE::NiAVObject* a_root)
 		{
 			Wanted wanted;
-
-			// Niente armi addosso a lupi mannari e signori dei vampiri.
-			const auto race = a_player->GetRace();
-			if (race && race->HasKeywordString("ActorTypeNPC"sv)) {
-				wanted = FindWanted(a_player);
+			if (CanWearGear(a_player)) {
+				wanted = FindWanted(a_player, _equipped);
 			}
 
-			const bool twoHanded = wanted.twoHandedOnBack ||
-			                       (wanted.slots[kTwoHandedA] && _config.twoHandedA.enabled) ||
+			// Conta anche lo spadone in mano, così le frecce non si spostano quando lo estrai.
+			const bool twoHanded = (wanted.slots[kTwoHandedA] && _config.twoHandedA.enabled) ||
 			                       (wanted.slots[kTwoHandedB] && _config.twoHandedB.enabled);
 
 			for (std::size_t i = 0; i < kSlotCount; ++i) {
@@ -273,7 +387,7 @@ namespace
 					config.pose.pos.y -= config.extraDistance;
 				}
 				auto&       shown = _shown[i];
-				const auto  object = config.enabled ? wanted.slots[i] : nullptr;
+				const auto  object = config.enabled && !wanted.inHand[i] ? wanted.slots[i] : nullptr;
 
 				const bool attached = shown.node && IsUnder(shown.node.get(), a_root);
 				if (shown.object == object && (!object || (attached && shown.pushedOut == pushedOut))) {
@@ -285,6 +399,7 @@ namespace
 					shown.pushedOut = pushedOut;
 				}
 			}
+			HideGameModels(a_player, CanWearGear(a_player));
 		}
 
 		static bool IsUnder(const RE::NiAVObject* a_node, const RE::NiAVObject* a_root)
@@ -330,8 +445,48 @@ namespace
 			return nullptr;
 		}
 
-		static Placement::Vec3 GetCenter(RE::TESBoundObject* a_object, const RE::NiAVObject* a_model)
+		// Centro misurato sulle parti visibili del modello (la radice deve essere nell'origine).
+		static std::optional<Placement::Vec3> MeasureCenter(RE::NiAVObject* a_model)
 		{
+			float           minY = 0.0f;
+			float           maxY = 0.0f;
+			float           largest = 0.0f;
+			Placement::Vec3 center;
+
+			RE::BSVisit::TraverseScenegraphGeometries(a_model, [&](RE::BSGeometry* a_geometry) {
+				if (a_geometry->GetAppCulled() || a_geometry->GetGeometryRuntimeData().skinInstance) {
+					return RE::BSVisit::BSVisitControl::kContinue;
+				}
+				const auto& bound = a_geometry->GetModelData().modelBound;
+				const float radius = bound.radius * a_geometry->world.scale;
+				if (!(radius > 0.0f && radius < 200.0f)) {
+					return RE::BSVisit::BSVisitControl::kContinue;
+				}
+				const auto c = a_geometry->world * bound.center;
+				minY = largest > 0.0f ? std::min(minY, c.y - radius) : c.y - radius;
+				maxY = largest > 0.0f ? std::max(maxY, c.y + radius) : c.y + radius;
+				if (radius > largest) {
+					largest = radius;
+					center = { c.x, c.y, c.z };
+				}
+				return RE::BSVisit::BSVisitControl::kContinue;
+			});
+
+			if (largest <= 0.0f) {
+				return std::nullopt;
+			}
+			center.y = (minY + maxY) * 0.5f;
+			return center;
+		}
+
+		static Placement::Vec3 GetCenter(RE::TESBoundObject* a_object, RE::NiAVObject* a_model)
+		{
+			if (a_object->Is(RE::FormType::Ammo)) {
+				if (const auto center = MeasureCenter(a_model)) {
+					logs::info("centro della faretra: {:.1f} {:.1f} {:.1f}", center->x, center->y, center->z);
+					return *center;
+				}
+			}
 			// Per gli scudi il modello indossato non è quello a cui si riferiscono i limiti del record.
 			if (!a_object->Is(RE::FormType::Armor)) {
 				const auto& lo = a_object->boundData.boundMin;
@@ -429,6 +584,8 @@ namespace
 		Config                        _config;
 		fs::file_time_type            _iniTime{};
 		std::array<Shown, kSlotCount> _shown;
+		Equipped                      _equipped;
+		HiddenModels                  _hidden;  // modelli del gioco nascosti da noi
 		RE::NiAVObject*               _root{ nullptr };  // solo per confronto, mai dereferenziato
 		std::atomic_bool              _dirty{ true };
 		bool                          _recheck{ false };

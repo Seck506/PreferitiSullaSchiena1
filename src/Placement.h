@@ -47,8 +47,7 @@ namespace Placement
 		};
 	}
 
-	// a_center: centro del modello nelle sue coordinate. Lo spessore (Z) viene ignorato,
-	// così la distanza dalla schiena si misura dall'impugnatura.
+	// a_center: punto del modello, nelle sue coordinate, da portare in a_pose.pos.
 	inline Result Compute(const Pose& a_pose, const Vec3& a_center)
 	{
 		constexpr float kDegToRad = 3.14159265358979f / 180.0f;
@@ -64,7 +63,7 @@ namespace Placement
 			{ xAxis.z, yAxis.z, zAxis.z } } };
 		r.scale = a_pose.scale;
 
-		const Vec3 c = Mul(r.rotate, { a_center.x, a_center.y, 0.0f });
+		const Vec3 c = Mul(r.rotate, a_center);
 		r.translate = {
 			a_pose.pos.x - c.x * r.scale,
 			a_pose.pos.y - c.y * r.scale,

@@ -9,7 +9,9 @@ Mostra sulla schiena del personaggio gli oggetti dell'inventario che sono tra i 
 | Arco o balestra | In orizzontale |
 | Frecce o dardi | In orizzontale, all'altezza della vita |
 
-Quando equipaggi un oggetto, la copia sulla schiena sparisce e il gioco lo mette in mano come sempre. Se equipaggi uno dei due spadoni, l'altro resta sulla diagonale opposta.
+Quando estrai un'arma, il gioco la mette in mano come sempre; quando la rinfoderi torna al suo posto sulla schiena. Se hai due spadoni, l'altro resta sulla diagonale opposta. Lo scudo equipaggiato resta al braccio.
+
+Le frecce restano sempre in vita. Se ne equipaggi un tipo diverso, anche non preferito, si vede quello.
 
 ## Cosa serve per giocare
 
