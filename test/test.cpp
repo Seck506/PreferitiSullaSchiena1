@@ -5,13 +5,14 @@
 #include <sstream>
 using namespace Placement;
 static bool Near(float a,float b){return std::fabs(a-b)<1e-3f;}
-static bool Same(const SlotConfig&a,const SlotConfig&b){return a.enabled==b.enabled&&a.bone==b.bone&&Near(a.pose.pos.x,b.pose.pos.x)&&Near(a.pose.pos.y,b.pose.pos.y)&&Near(a.pose.pos.z,b.pose.pos.z)&&Near(a.pose.angle,b.pose.angle)&&a.pose.flip==b.pose.flip&&Near(a.pose.scale,b.pose.scale)&&Near(a.extraDistance,b.extraDistance);}
+static bool Same(const SlotConfig&a,const SlotConfig&b){return a.enabled==b.enabled&&a.bone==b.bone&&Near(a.pose.pos.x,b.pose.pos.x)&&Near(a.pose.pos.y,b.pose.pos.y)&&Near(a.pose.pos.z,b.pose.pos.z)&&Near(a.pose.angle,b.pose.angle)&&a.pose.flip==b.pose.flip&&Near(a.pose.scale,b.pose.scale)&&Near(a.extraDistance,b.extraDistance)&&a.showEquipped==b.showEquipped;}
 int main(int argc,char**v){
   Config def,ini; std::ifstream f(v[1]); assert(f); 
-  { SlotConfig* all[]{&ini.twoHandedA,&ini.twoHandedB,&ini.bow,&ini.shield,&ini.ammo}; for(auto s:all) *s={false,"",{{99,99,99},99,false,9}}; }
+  { SlotConfig* all[]{&ini.twoHandedA,&ini.twoHandedB,&ini.bow,&ini.shield,&ini.ammo}; for(auto s:all) *s={false,"",{{99,99,99},99,false,9}}; ini.shield.showEquipped=false; }
   ini.Load(f);
   // l'ini distribuito deve coincidere con i valori interni (Capovolgi compreso)
   assert(Same(def.twoHandedA,ini.twoHandedA)&&Same(def.twoHandedB,ini.twoHandedB)&&Same(def.bow,ini.bow)&&Same(def.shield,ini.shield)&&Same(def.ammo,ini.ammo));
+  { Config off; std::istringstream q("[Scudo]\nAncheEquipaggiato = 0\n"); off.Load(q); assert(!off.shield.showEquipped&&off.shield.enabled); }
   Config bad; std::istringstream s("[Arco]\nX=abc\nScala=-1\nZ = nan\n[Boh]\nX=5\n=\n[Scudo]\r\nAttivo=0\r\n"); bad.Load(s);
   assert(Same(bad.bow,def.bow)&&!bad.shield.enabled);
   for(auto*c:{&def.twoHandedA,&def.twoHandedB,&def.bow,&def.shield,&def.ammo}){

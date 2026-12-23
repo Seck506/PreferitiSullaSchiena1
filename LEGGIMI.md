@@ -9,7 +9,7 @@ Mostra sulla schiena del personaggio gli oggetti dell'inventario che sono tra i 
 | Arco o balestra | In orizzontale |
 | Frecce o dardi | In orizzontale, all'altezza della vita |
 
-Quando estrai un'arma, il gioco la mette in mano come sempre; quando la rinfoderi torna al suo posto sulla schiena. Se hai due spadoni, l'altro resta sulla diagonale opposta. Lo scudo equipaggiato resta al braccio.
+Quando estrai un'arma, il gioco la mette in mano come sempre; quando la rinfoderi torna al suo posto sulla schiena. Se hai due spadoni, l'altro resta sulla diagonale opposta. Anche lo scudo equipaggiato va sulla schiena ad arma rinfoderata e torna al braccio quando la estrai. Se lo preferisci sempre al braccio, metti `AncheEquipaggiato = 0` nella sezione `[Scudo]` del file .ini.
 
 Le frecce restano sempre in vita. Se ne equipaggi un tipo diverso, anche non preferito, si vede quello.
 

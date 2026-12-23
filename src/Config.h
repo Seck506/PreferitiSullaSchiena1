@@ -15,6 +15,7 @@ struct SlotConfig
 	std::string     bone;
 	Placement::Pose pose;
 	float           extraDistance{ 0.0f };  // più lontano dalla schiena se c'è uno spadone
+	bool            showEquipped{ true };   // scudo: sulla schiena anche se equipaggiato, ad arma rinfoderata
 };
 
 struct Config
@@ -90,6 +91,7 @@ private:
 		else if (a_key == "y") a_slot.pose.pos.y = value;
 		else if (a_key == "z") a_slot.pose.pos.z = value;
 		else if (a_key == "distanzaconspadoni") a_slot.extraDistance = value;
+		else if (a_key == "ancheequipaggiato") a_slot.showEquipped = value != 0.0f;
 		else if (a_key == "angolo") a_slot.pose.angle = value;
 		else if (a_key == "capovolgi") a_slot.pose.flip = value != 0.0f;
 		else if (a_key == "scala" && value > 0.0f) a_slot.pose.scale = value;

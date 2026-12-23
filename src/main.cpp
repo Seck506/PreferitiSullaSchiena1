@@ -76,7 +76,7 @@ namespace
 
 			// Arma estratta, rinfoderata o cambiata: aggiorniamo nello stesso frame.
 			const bool active = CanWearGear(a_player);
-			const auto equipped = active ? FindEquipped(a_player) : Equipped{};
+			const auto equipped = active ? FindEquipped(a_player, _config.shield.showEquipped) : Equipped{};
 			if (equipped != _equipped) {
 				_equipped = equipped;
 				_dirty = true;
@@ -109,17 +109,19 @@ namespace
 			std::array<bool, kSlotCount>                inHand{};  // il posto è suo, ma ora è in mano
 		};
 
-		// Arma a due mani o arco equipaggiati, e frecce equipaggiate.
+		// Arma a due mani o arco equipaggiati, frecce e scudo equipaggiati.
 		struct Equipped
 		{
 			RE::TESObjectWEAP* weapon{ nullptr };
 			RE::TESAmmo*       ammo{ nullptr };
+			RE::TESObjectARMO* shield{ nullptr };
 			bool               inHand{ false };
+			bool               shieldInHand{ false };
 
 			bool operator==(const Equipped&) const = default;
 		};
 
-		using HiddenModels = std::array<RE::NiPointer<RE::NiAVObject>, 2>;
+		using HiddenModels = std::array<RE::NiPointer<RE::NiAVObject>, 3>;
 
 		// Niente armi addosso a lupi mannari e signori dei vampiri.
 		static bool CanWearGear(RE::PlayerCharacter* a_player)
@@ -140,7 +142,34 @@ namespace
 			if (a_weapon->IsBow()) {
 				return RE::BIPED_OBJECTS::kBow;
 			}
-			return a_weapon->IsCrossbow() ? RE::BIPED_OBJECTS::kCrossbow : RE::BIPED_OBJECTS::kTwoHandMelee;
+			if (a_weapon->IsCrossbow()) {
+				return RE::BIPED_OBJECTS::kCrossbow;
+			}
+			if (a_weapon->IsOneHandedSword()) {
+				return RE::BIPED_OBJECTS::kOneHandSword;
+			}
+			if (a_weapon->IsOneHandedDagger()) {
+				return RE::BIPED_OBJECTS::kOneHandDagger;
+			}
+			if (a_weapon->IsOneHandedAxe()) {
+				return RE::BIPED_OBJECTS::kOneHandAxe;
+			}
+			if (a_weapon->IsOneHandedMace()) {
+				return RE::BIPED_OBJECTS::kOneHandMace;
+			}
+			return a_weapon->IsStaff() ? RE::BIPED_OBJECTS::kStaff : RE::BIPED_OBJECTS::kTwoHandMelee;
+		}
+
+		// Lo scudo indossato, se il gioco ne ha già creato il modello.
+		static RE::TESObjectARMO* GetWornShield(RE::PlayerCharacter* a_player)
+		{
+			const auto& biped = a_player->GetBiped(false);
+			if (!biped) {
+				return nullptr;
+			}
+			const auto& part = biped->objects[RE::BIPED_OBJECTS::kShield];
+			const auto  armor = part.item && part.partClone ? part.item->As<RE::TESObjectARMO>() : nullptr;
+			return armor && armor->HasPartOf(RE::BGSBipedObjectForm::BipedObjectSlot::kShield) ? armor : nullptr;
 		}
 
 		// Un'arma estratta è attaccata sotto "NPC R Hand [RHnd]" o "NPC L Hand [LHnd]".
@@ -158,7 +187,7 @@ namespace
 			return false;
 		}
 
-		static Equipped FindEquipped(RE::PlayerCharacter* a_player)
+		static Equipped FindEquipped(RE::PlayerCharacter* a_player, bool a_moveShield)
 		{
 			Equipped   result;
 			const auto object = a_player->GetEquippedObject(false);
@@ -168,6 +197,15 @@ namespace
 				result.inHand = IsInHand(a_player, GetGameModel(a_player, GetPart(weapon)));
 			}
 			result.ammo = a_player->GetCurrentAmmo();
+
+			// Lo scudo segue l'arma: torna al braccio nel momento in cui la mano la impugna.
+			// A mani nude o con una magia vale lo stato di combattimento del personaggio.
+			if (a_moveShield) {
+				result.shield = GetWornShield(a_player);
+				if (result.shield) {
+					result.shieldInHand = IsInHand(a_player, weapon ? GetGameModel(a_player, GetPart(weapon)) : nullptr);
+				}
+			}
 			return result;
 		}
 
@@ -185,6 +223,8 @@ namespace
 						hide[0].reset(GetGameModel(a_player, GetPart(_equipped.weapon)));
 					} else if (shown.object == _equipped.ammo) {
 						hide[1].reset(GetGameModel(a_player, RE::BIPED_OBJECTS::kQuiver));
+					} else if (shown.object == _equipped.shield && !_equipped.shieldInHand) {
+						hide[2].reset(GetGameModel(a_player, RE::BIPED_OBJECTS::kShield));
 					}
 				}
 			}
@@ -357,7 +397,10 @@ namespace
 			} else if (!bows.empty()) {
 				wanted.slots[kBow] = bows[0];
 			}
-			if (!shields.empty()) {
+			// Scudo: come per l'arco, quello equipaggiato va sulla schiena ad arma rinfoderata.
+			if (a_equipped.shield && !a_equipped.shieldInHand) {
+				wanted.slots[kShield] = a_equipped.shield;
+			} else if (!shields.empty()) {
 				wanted.slots[kShield] = shields[0];
 			}
 			// Frecce: quelle equipaggiate sostituiscono le preferite.
