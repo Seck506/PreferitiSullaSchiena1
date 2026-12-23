@@ -45,5 +45,11 @@ if (Test-Path package) { Remove-Item package -Recurse -Force }
 New-Item -ItemType Directory package | Out-Null
 Copy-Item dist\* package -Recurse
 Copy-Item build\Release\PreferitiSullaSchiena.dll package\SKSE\Plugins\
+$docs = "package\Docs\PreferitiSullaSchiena"
+$source = "package\Source\PreferitiSullaSchiena"
+New-Item -ItemType Directory $docs, $source | Out-Null
+$legal = "LICENSE.txt", "LICENSE-EXCEPTIONS.md", "README.txt"
+Copy-Item $legal $docs
+Copy-Item ($legal + "LEGGIMI.md", "CMakeLists.txt", "vcpkg.json", "build.ps1", "Compila.bat", "src", "dist", "test") $source -Recurse
 Compress-Archive package\* PreferitiSullaSchiena.zip -Force
 Write-Host "Fatto: PreferitiSullaSchiena.zip" -ForegroundColor Green

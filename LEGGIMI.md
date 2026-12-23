@@ -61,4 +61,4 @@ Il registro è in `Documenti/My Games/Skyrim Special Edition/SKSE/PreferitiSulla
 
 ## Licenza
 
-La mod usa CommonLibSSE-NG (GPL-3.0). Se la pubblichi, pubblica anche il codice sorgente.
+Copyright (C) 2026 Seck506. La mod è rilasciata con licenza GPL-3.0 o successiva (`LICENSE.txt`), con le eccezioni in `LICENSE-EXCEPTIONS.md`, perché usa CommonLibSSE-NG. Puoi modificarla e ridistribuirla mantenendo la stessa licenza e il codice sorgente pubblico.
